@@ -123,6 +123,10 @@ impl Session {
         self.dirty
     }
 
+    pub fn should_autosave(&self) -> bool {
+        self.path.is_some() || self.save_session == Some(true)
+    }
+
     pub fn save_session(&self) -> Option<bool> {
         self.save_session
     }
@@ -438,10 +442,18 @@ impl Session {
 
         let content = serde_yaml::to_string(&self)
             .with_context(|| format!("Failed to serde session '{}'", self.name))?;
-        write(session_path, content).with_context(|| {
+            
+        let temp_path = session_path.with_extension("yaml.tmp");
+        write(&temp_path, &content).with_context(|| {
             format!(
                 "Failed to write session '{}' to '{}'",
                 self.name,
+                temp_path.display()
+            )
+        })?;
+        std::fs::rename(&temp_path, session_path).with_context(|| {
+            format!(
+                "Failed to rename session temp file to '{}'",
                 session_path.display()
             )
         })?;

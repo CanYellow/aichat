@@ -788,6 +788,17 @@ async fn ask(
     } else {
         Config::maybe_autoname_session(config.clone());
         Config::maybe_compress_session(config.clone());
+        
+        let should_autosave = config
+            .read()
+            .session
+            .as_ref()
+            .map(|s| s.should_autosave())
+            .unwrap_or(false);
+        if should_autosave {
+            let _ = config.write().save_session(None);
+        }
+        
         Ok(())
     }
 }
