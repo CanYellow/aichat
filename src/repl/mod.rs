@@ -913,7 +913,6 @@ pub fn split_args_text(line: &str, is_win: bool) -> (Vec<String>, &str) {
     (words, text)
 }
 
-#[cfg(windows)]
 fn which_powershell() -> &'static str {
     static DETECTED: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
     *DETECTED.get_or_init(|| {
