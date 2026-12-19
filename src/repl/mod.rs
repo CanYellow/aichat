@@ -233,6 +233,19 @@ Type ".help" for additional help.
             match sig {
                 Ok(Signal::Success(line)) => {
                     self.abort_signal.reset();
+                    if let Some(cmd) = line.strip_prefix('!') {
+                        let (shell, flag) = if cfg!(windows) {
+                            ("cmd", "/C")
+                        } else {
+                            ("sh", "-c")
+                        };
+                        if let Err(err) =
+                            process::Command::new(shell).args([flag, cmd]).status()
+                        {
+                            eprintln!("Failed to execute shell command: {err}");
+                        }
+                        continue;
+                    }
                     match run_repl_command(&self.config, self.abort_signal.clone(), &line).await {
                         Ok(exit) => {
                             if exit {
