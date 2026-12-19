@@ -233,16 +233,37 @@ Type ".help" for additional help.
             match sig {
                 Ok(Signal::Success(line)) => {
                     self.abort_signal.reset();
-                    if let Some(cmd) = line.strip_prefix('!') {
-                        let (shell, flag) = if cfg!(windows) {
-                            ("cmd", "/C")
+                    if let Some(raw_cmd) = line.strip_prefix('!') {
+                        let cmd = raw_cmd.trim();
+                        if cmd.is_empty() {
+                            continue;
+                        }
+                        let mut command = if cfg!(windows) {
+                            let shell = which_powershell();
+                            let mut c = process::Command::new(shell);
+                            c.args(["-NoLogo", "-ExecutionPolicy", "Bypass", "-Command", cmd]);
+                            c
                         } else {
-                            ("sh", "-c")
+                            let mut c = process::Command::new("sh");
+                            c.args(["-c", cmd]);
+                            c
                         };
-                        if let Err(err) =
-                            process::Command::new(shell).args([flag, cmd]).status()
+                        match command
+                            .stdin(process::Stdio::inherit())
+                            .stdout(process::Stdio::inherit())
+                            .stderr(process::Stdio::inherit())
+                            .status()
                         {
-                            eprintln!("Failed to execute shell command: {err}");
+                            Ok(status) => {
+                                if !status.success() {
+                                    if let Some(code) = status.code() {
+                                        eprintln!("Process exited with status code: {code}");
+                                    }
+                                }
+                            }
+                            Err(err) => {
+                                eprintln!("Failed to execute shell command: {err}");
+                            }
                         }
                         continue;
                     }
@@ -879,6 +900,24 @@ pub fn split_args_text(line: &str, is_win: bool) -> (Vec<String>, &str) {
     };
 
     (words, text)
+}
+
+#[cfg(windows)]
+fn which_powershell() -> &'static str {
+    static DETECTED: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    *DETECTED.get_or_init(|| {
+        if process::Command::new("pwsh")
+            .arg("-Version")
+            .stdout(process::Stdio::null())
+            .stderr(process::Stdio::null())
+            .status()
+            .is_ok()
+        {
+            "pwsh"
+        } else {
+            "powershell"
+        }
+    })
 }
 
 #[cfg(test)]
